@@ -1,4 +1,4 @@
 [submodule "deps/stomptalk"]
 	path = deps/stomptalk
 	url = ../stomptalk.git
-	branch = feat/v200
+	branch = main
