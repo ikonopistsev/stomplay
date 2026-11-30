@@ -13,6 +13,7 @@
 #include <cstdint>
 #include <cstring>
 #include <initializer_list>
+#include <limits>
 #include <stdexcept>
 #include <string>
 #include <string_view>
@@ -430,6 +431,26 @@ template<class Reader, class Skip>
 char* put_app_headers(char* to, const Reader& reader, Skip&& skip)
 {
     return detail::put_wire_headers(to, reader, skip);
+}
+
+// Дописывает к команде одну строку заголовка с динамическими именем и значением.
+// Завершение шапки и тело пишет вызывающий. Для CONNECT/CONNECTED он передаёт
+// допустимый буквальный заголовок и escaping::off. Пустое значение пишется явно.
+template<class Out>
+void write_header(Out& out, std::string_view key, std::string_view value, escaping mode = escaping::on)
+{
+    if (key.empty() || key.find('\0') != key.npos || value.find('\0') != value.npos)
+        throw std::invalid_argument("invalid STOMP header");
+    constexpr auto max_text = (std::numeric_limits<std::size_t>::max() - 2) / 2;
+    if (key.size() > max_text || value.size() > max_text - key.size())
+        throw std::length_error("STOMP header too large");
+    const auto text_size = key.size() + value.size();
+    auto* start = out.reserve(2 + (mode == escaping::on ? 2 * text_size : text_size));
+    *start = '\n';
+    auto* p = mode == escaping::on ? put_escaped(start + 1, key) : put(start + 1, key);
+    *p++ = ':';
+    p = mode == escaping::on ? put_escaped(p, value) : put(p, value);
+    out.commit(static_cast<std::size_t>(p - start));
 }
 
 // Кадр целиком. Тело не пустое: добавляется content-length, поэтому внутри могут быть нули.

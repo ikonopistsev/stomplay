@@ -238,6 +238,32 @@ static void test_external_body()
     check(!reader.feed(next.data(), next.size(), on_next) && done, "разбор после большого кадра");
 }
 
+static void test_write_header()
+{
+    const std::string key = "x:name";
+    const std::string val = "a\rb\nc\\d";
+    const std::vector<field> fields{{"destination", "/q"}, {key, val}, {"x-empty", {}}};
+    test_out out;
+    out.data = "SEND";
+    for (auto h : fields)
+        write_header(out, h.key, h.val);
+    check(out.data == "SEND\ndestination:/q\nx\\cname:a\\rb\\nc\\\\d\nx-empty:", "динамические поля по одному");
+
+    test_out raw;
+    raw.data = "CONNECT";
+    write_header(raw, "login", "a:b\\c", escaping::off);
+    check(raw.data == "CONNECT\nlogin:a:b\\c", "буквальный заголовок CONNECT");
+
+    const auto before = out.data;
+    for (auto h : {field{"", "v"}, field{"x\0y"sv, "v"}, field{"x", "v\0z"sv}})
+    {
+        bool rejected = false;
+        try { write_header(out, h.key, h.val); }
+        catch (const std::invalid_argument&) { rejected = true; }
+        check(rejected && out.data == before, "ошибка до изменения выходного буфера");
+    }
+}
+
 static void test_writer_roundtrip_client_frames()
 {
     test_out out;
@@ -2171,6 +2197,7 @@ int main()
     test_find();
     test_invalid();
     test_external_body();
+    test_write_header();
     test_writer_roundtrip_client_frames();
     test_writer_roundtrip_server_frames();
     test_write_head();
